@@ -1,0 +1,887 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simulatore Manipolatore Robotico 3-DOF</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Three.js r128 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            margin: 0;
+            overflow: hidden;
+            background-color: #0f172a;
+            color: #f8fafc;
+            user-select: none;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            touch-action: none;
+        }
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            height: 6px;
+            border-radius: 9999px;
+            background: #334155;
+            outline: none;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: #38bdf8;
+            cursor: pointer;
+            border: 2px solid #0f172a;
+            box-shadow: 0 0 8px rgba(56, 189, 248, 0.6);
+            transition: transform 0.1s ease;
+        }
+        input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.15);
+        }
+        input[type="range"].slider-amber::-webkit-slider-thumb {
+            background: #fbbf24;
+            box-shadow: 0 0 8px rgba(251, 191, 36, 0.6);
+        }
+        input[type="range"].slider-emerald::-webkit-slider-thumb {
+            background: #34d399;
+            box-shadow: 0 0 8px rgba(52, 211, 153, 0.6);
+        }
+        input[type="range"].slider-rose::-webkit-slider-thumb {
+            background: #fb7185;
+            box-shadow: 0 0 8px rgba(251, 113, 133, 0.6);
+        }
+        input[type="number"]::-webkit-inner-spin-button,
+        input[type="number"]::-webkit-outer-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+        input[type="number"] {
+            -moz-appearance: textfield;
+        }
+        .custom-scroll::-webkit-scrollbar {
+            width: 5px;
+        }
+        .custom-scroll::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.4);
+            border-radius: 10px;
+        }
+        .custom-scroll::-webkit-scrollbar-thumb {
+            background: rgba(71, 85, 105, 0.8);
+            border-radius: 10px;
+        }
+    </style>
+</head>
+<body class="relative w-screen h-screen overflow-hidden">
+
+    <!-- Container Canvas 3D -->
+    <div id="canvas-container" class="w-full h-full"></div>
+
+    <!-- Header / Titolo in alto a sinistra -->
+    <div class="absolute top-4 left-4 z-10 pointer-events-none">
+        <div class="bg-slate-900/80 backdrop-blur-md border border-slate-700/70 rounded-2xl px-4 py-2.5 shadow-xl">
+            <h1 class="text-sm sm:text-base font-bold text-slate-100 tracking-tight">Manipolatore Robotico 3-DOF</h1>
+            <p class="text-[11px] text-slate-400">Trascina la pinza • IK • Traiettoria LIN / PTP</p>
+        </div>
+    </div>
+
+    <!-- Pannello Telemetria End-Effector in alto a destra -->
+    <div class="absolute top-4 right-4 z-10 pointer-events-none">
+        <div class="bg-slate-900/80 backdrop-blur-md border border-slate-700/70 rounded-2xl px-4 py-2.5 shadow-xl">
+            <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold mb-1">End-Effector (X, Y, Z)</div>
+            <div class="flex gap-3 text-xs font-mono">
+                <span><span class="text-rose-400 font-bold">X:</span> <span id="coord-x" class="text-slate-100">0.00</span></span>
+                <span><span class="text-emerald-400 font-bold">Y:</span> <span id="coord-y" class="text-slate-100">0.00</span></span>
+                <span><span class="text-sky-400 font-bold">Z:</span> <span id="coord-z" class="text-slate-100">0.00</span></span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Pannello Controlli Giunti (Sinistra su desktop) -->
+    <aside class="absolute bottom-4 left-4 right-4 sm:right-auto sm:bottom-auto sm:top-24 sm:w-72 z-10">
+        <div class="bg-slate-900/85 backdrop-blur-md border border-slate-700/70 rounded-2xl p-4 shadow-2xl space-y-3.5">
+            
+            <!-- Slider J1: Base -->
+            <div class="space-y-1">
+                <div class="flex justify-between items-center text-xs">
+                    <label for="slider-base" class="font-semibold text-sky-300 flex items-center gap-1.5">
+                        <span class="w-2 h-2 rounded-full bg-sky-400"></span>
+                        Base (J1)
+                    </label>
+                    <div class="flex items-center gap-1 bg-slate-800 rounded-md px-1.5 py-0.5 border border-slate-700/80 focus-within:border-sky-400 transition-colors">
+                        <input id="val-base" type="number" min="-360" max="360" value="0" step="0.1" class="w-12 bg-transparent font-mono text-right text-slate-200 focus:outline-none text-xs">
+                        <span class="font-mono text-slate-400">°</span>
+                    </div>
+                </div>
+                <input id="slider-base" type="range" min="-360" max="360" value="0" step="0.5" class="w-full">
+            </div>
+
+            <!-- Slider J2: Link 1 -->
+            <div class="space-y-1">
+                <div class="flex justify-between items-center text-xs">
+                    <label for="slider-link1" class="font-semibold text-amber-300 flex items-center gap-1.5">
+                        <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+                        Link 1 (J2)
+                    </label>
+                    <div class="flex items-center gap-1 bg-slate-800 rounded-md px-1.5 py-0.5 border border-slate-700/80 focus-within:border-amber-400 transition-colors">
+                        <input id="val-link1" type="number" min="-85" max="85" value="0" step="0.1" class="w-12 bg-transparent font-mono text-right text-slate-200 focus:outline-none text-xs">
+                        <span class="font-mono text-slate-400">°</span>
+                    </div>
+                </div>
+                <input id="slider-link1" type="range" min="-85" max="85" value="0" step="0.5" class="w-full slider-amber">
+            </div>
+
+            <!-- Slider J3: Link 2 -->
+            <div class="space-y-1">
+                <div class="flex justify-between items-center text-xs">
+                    <label for="slider-link2" class="font-semibold text-emerald-300 flex items-center gap-1.5">
+                        <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                        Link 2 (J3)
+                    </label>
+                    <div class="flex items-center gap-1 bg-slate-800 rounded-md px-1.5 py-0.5 border border-slate-700/80 focus-within:border-emerald-400 transition-colors">
+                        <input id="val-link2" type="number" min="-120" max="120" value="0" step="0.1" class="w-12 bg-transparent font-mono text-right text-slate-200 focus:outline-none text-xs">
+                        <span class="font-mono text-slate-400">°</span>
+                    </div>
+                </div>
+                <input id="slider-link2" type="range" min="-120" max="120" value="0" step="0.5" class="w-full slider-emerald">
+            </div>
+
+            <div class="border-t border-slate-700/60 my-1"></div>
+
+            <!-- Slider Gripper -->
+            <div class="space-y-1">
+                <div class="flex justify-between items-center text-xs">
+                    <label for="slider-gripper" class="font-semibold text-rose-300 flex items-center gap-1.5">
+                        <span class="w-2 h-2 rounded-full bg-rose-400"></span>
+                        Pinza (Gripper)
+                    </label>
+                    <div class="flex items-center gap-1 bg-slate-800 rounded-md px-1.5 py-0.5 border border-slate-700/80 focus-within:border-rose-400 transition-colors">
+                        <input id="val-gripper" type="number" min="0" max="100" value="50" step="1" class="w-12 bg-transparent font-mono text-right text-slate-200 focus:outline-none text-xs">
+                        <span class="font-mono text-slate-400">%</span>
+                    </div>
+                </div>
+                <input id="slider-gripper" type="range" min="0" max="100" value="50" step="1" class="w-full slider-rose">
+            </div>
+
+            <!-- Pulsanti azione base -->
+            <div class="flex gap-2 pt-1">
+                <button id="btn-spin" class="flex-1 bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-500/40 rounded-xl py-2 text-xs font-semibold transition-colors">
+                    Ruota Base
+                </button>
+                <button id="btn-home" class="flex-1 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600/60 rounded-xl py-2 text-xs font-semibold transition-colors">
+                    Home
+                </button>
+            </div>
+
+            <!-- Legenda comandi -->
+            <div class="text-[10px] text-slate-400 text-center pt-1 border-t border-slate-800 leading-relaxed">
+                <span class="text-rose-300 font-semibold">Trascina la sfera sulla pinza</span> per muoverla<br>
+                Tasto sx: ruota • Tasto dx: sposta • Rotella: zoom
+            </div>
+        </div>
+    </aside>
+
+    <!-- Pannello Posizioni Registrate (Destra su desktop) -->
+    <aside class="hidden sm:flex flex-col absolute top-24 right-4 w-72 max-h-[calc(100vh-7.5rem)] z-10 bg-slate-900/85 backdrop-blur-md border border-slate-700/70 rounded-2xl p-4 shadow-2xl space-y-3">
+        <div class="flex items-center justify-between">
+            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-200">Posizioni Registrate</h2>
+            <span id="waypoints-count" class="text-[10px] font-mono bg-slate-800 text-sky-400 px-2 py-0.5 rounded-full border border-slate-700">0 pt</span>
+        </div>
+
+        <!-- Selettore modalità interpolazione: LIN (Cartesiana) vs PTP (Giunti) -->
+        <div class="bg-slate-800/60 p-1 rounded-xl border border-slate-700/60 grid grid-cols-2 gap-1">
+            <button id="mode-lin" class="py-1.5 rounded-lg text-[11px] font-semibold transition-colors bg-sky-500/25 text-sky-300 border border-sky-500/40" title="Interpolazione Lineare (Spazio Cartesiano)">
+                LIN (Traiettoria)
+            </button>
+            <button id="mode-ptp" class="py-1.5 rounded-lg text-[11px] font-semibold transition-colors text-slate-400 hover:text-slate-200 border border-transparent" title="Point-to-Point (Spazio dei Giunti)">
+                PTP (Giunti)
+            </button>
+        </div>
+
+        <!-- Comandi Registrazione e Play -->
+        <div class="grid grid-cols-2 gap-2">
+            <button id="btn-record" class="bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 rounded-xl py-2 text-xs font-semibold transition-colors">
+                + Registra Punto
+            </button>
+            <button id="btn-play" class="bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 rounded-xl py-2 text-xs font-semibold transition-colors">
+                ▶ Play
+            </button>
+        </div>
+
+        <!-- Toggle auto-registrazione al rilascio trascinamento -->
+        <label class="flex items-center gap-2 text-[11px] text-slate-300 cursor-pointer bg-slate-800/50 px-2.5 py-1.5 rounded-xl border border-slate-700/50">
+            <input id="chk-autorecord" type="checkbox" checked class="accent-emerald-400 rounded">
+            Registra al rilascio della pinza
+        </label>
+
+        <!-- Lista dei punti registrati con ID progressivo -->
+        <div id="waypoints-list" class="flex-1 overflow-y-auto custom-scroll space-y-1.5 pr-1 min-h-[120px] max-h-56">
+            <div class="text-[11px] text-slate-500 text-center py-6 italic">
+                Nessun punto registrato.<br>Trascina la pinza o premi "Registra Punto".
+            </div>
+        </div>
+
+        <!-- Pulsante Svuota lista -->
+        <button id="btn-clear" class="w-full bg-slate-800 hover:bg-rose-900/40 hover:text-rose-300 hover:border-rose-500/40 text-slate-400 border border-slate-700/60 rounded-xl py-1.5 text-[11px] font-medium transition-colors">
+            Cancella tutti i punti
+        </button>
+    </aside>
+
+    <script>
+        // Dimensioni cinematiche del robot
+        const BASE_HEIGHT = 0.4;
+        const SHOULDER_Y = 1.1;
+        const SHOULDER_WORLD_Y = BASE_HEIGHT + SHOULDER_Y; // 1.5
+        const LINK1_LEN = 2.4;
+        const LINK2_LEN = 2.0;
+
+        // Variabili Globali 3D
+        let scene, camera, renderer;
+        let baseGroup, link1Pivot, link2Pivot, endEffector;
+        let fingerLPivot, fingerRPivot, dragHandle;
+        let trailGroup;
+
+        // Stato robot in virgola mobile (per eliminare scatti/balzi tra i punti)
+        let currentJ1 = 0;
+        let currentJ2 = 0;
+        let currentJ3 = 0;
+        let currentGrip = 50;
+
+        // Stato animazione continua base e Play waypoints
+        let isBaseSpinning = false;
+        let baseContinuousAngle = 0;
+
+        let waypoints = [];
+        let nextWaypointId = 1;
+        let isPlaying = false;
+        let playMode = 'LIN'; // 'LIN' = Cartesiano lineare, 'PTP' = Spazio Giunti
+        let playIndex = 0;
+        let playProgress = 0;
+        let playStartPose = null;
+
+        // Parametri camera orbitale manuale, zoom e pan
+        let isDraggingCamera = false;
+        let isPanning = false;
+        let isDraggingEE = false;
+        let dragPlane = new THREE.Plane();
+        let raycaster = new THREE.Raycaster();
+        let mouseNDC = new THREE.Vector2();
+        let previousMousePosition = { x: 0, y: 0 };
+        let cameraAngle = { theta: Math.PI / 4, phi: Math.PI / 3, radius: 11.5 };
+        let cameraTarget = new THREE.Vector3(0, 2.5, 0);
+
+        // Elementi DOM
+        const sliderBase = document.getElementById('slider-base');
+        const sliderLink1 = document.getElementById('slider-link1');
+        const sliderLink2 = document.getElementById('slider-link2');
+        const sliderGripper = document.getElementById('slider-gripper');
+
+        const valBase = document.getElementById('val-base');
+        const valLink1 = document.getElementById('val-link1');
+        const valLink2 = document.getElementById('val-link2');
+        const valGripper = document.getElementById('val-gripper');
+
+        const coordX = document.getElementById('coord-x');
+        const coordY = document.getElementById('coord-y');
+        const coordZ = document.getElementById('coord-z');
+
+        const btnSpin = document.getElementById('btn-spin');
+        const btnHome = document.getElementById('btn-home');
+        const btnRecord = document.getElementById('btn-record');
+        const btnPlay = document.getElementById('btn-play');
+        const btnClear = document.getElementById('btn-clear');
+        const btnModeLin = document.getElementById('mode-lin');
+        const btnModePtp = document.getElementById('mode-ptp');
+        const chkAutoRecord = document.getElementById('chk-autorecord');
+        const waypointsListEl = document.getElementById('waypoints-list');
+        const waypointsCountEl = document.getElementById('waypoints-count');
+
+        function initScene() {
+            const container = document.getElementById('canvas-container');
+
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x0f172a);
+            scene.fog = new THREE.Fog(0x0f172a, 18, 45);
+
+            camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+            updateCameraPosition();
+
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            container.appendChild(renderer.domElement);
+
+            // Luci
+            scene.add(new THREE.AmbientLight(0xffffff, 0.55));
+            const dirLight = new THREE.DirectionalLight(0xffffff, 0.9);
+            dirLight.position.set(8, 14, 10);
+            dirLight.castShadow = true;
+            scene.add(dirLight);
+
+            const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.35);
+            rimLight.position.set(-8, 6, -8);
+            scene.add(rimLight);
+
+            // Griglia e piano
+            scene.add(new THREE.GridHelper(16, 16, 0x334155, 0x1e293b));
+            const floor = new THREE.Mesh(
+                new THREE.CircleGeometry(9, 48),
+                new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.9, metalness: 0.1 })
+            );
+            floor.rotation.x = -Math.PI / 2;
+            floor.position.y = -0.01;
+            floor.receiveShadow = true;
+            scene.add(floor);
+
+            trailGroup = new THREE.Group();
+            scene.add(trailGroup);
+
+            buildRobot();
+            setupEvents();
+            updateRobotJoints();
+        }
+
+        function buildRobot() {
+            const matBase = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, metalness: 0.4, roughness: 0.3 });
+            const matLink1 = new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.3, roughness: 0.35 });
+            const matLink2 = new THREE.MeshStandardMaterial({ color: 0x10b981, metalness: 0.3, roughness: 0.35 });
+            const matJoint = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.6, roughness: 0.25 });
+            const matDark = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.5, roughness: 0.5 });
+
+            // Piedistallo fisso
+            const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.3, 0.4, 32), matDark);
+            pedestal.position.y = 0.2;
+            pedestal.receiveShadow = true;
+            pedestal.castShadow = true;
+            scene.add(pedestal);
+
+            // 1. Base (J1)
+            baseGroup = new THREE.Group();
+            baseGroup.position.y = BASE_HEIGHT;
+            scene.add(baseGroup);
+
+            const rotatingBase = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.95, 0.5, 32), matBase);
+            rotatingBase.position.y = 0.25;
+            rotatingBase.castShadow = true;
+            baseGroup.add(rotatingBase);
+
+            const shoulderMount = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.8, 0.8), matDark);
+            shoulderMount.position.y = 0.9;
+            shoulderMount.castShadow = true;
+            baseGroup.add(shoulderMount);
+
+            // 2. Link 1 (J2)
+            link1Pivot = new THREE.Group();
+            link1Pivot.position.y = SHOULDER_Y;
+            baseGroup.add(link1Pivot);
+
+            const joint1Cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.95, 24), matJoint);
+            joint1Cyl.rotation.x = Math.PI / 2;
+            joint1Cyl.castShadow = true;
+            link1Pivot.add(joint1Cyl);
+
+            const link1Mesh = new THREE.Mesh(new THREE.BoxGeometry(0.42, LINK1_LEN, 0.42), matLink1);
+            link1Mesh.position.y = LINK1_LEN / 2;
+            link1Mesh.castShadow = true;
+            link1Pivot.add(link1Mesh);
+
+            // 3. Link 2 (J3)
+            link2Pivot = new THREE.Group();
+            link2Pivot.position.y = LINK1_LEN;
+            link1Pivot.add(link2Pivot);
+
+            const joint2Cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.7, 24), matJoint);
+            joint2Cyl.rotation.x = Math.PI / 2;
+            joint2Cyl.castShadow = true;
+            link2Pivot.add(joint2Cyl);
+
+            const link2Mesh = new THREE.Mesh(new THREE.BoxGeometry(0.32, LINK2_LEN, 0.32), matLink2);
+            link2Mesh.position.y = LINK2_LEN / 2;
+            link2Mesh.castShadow = true;
+            link2Pivot.add(link2Mesh);
+
+            // 4. End-Effector + Gripper fulcrato al centro
+            endEffector = new THREE.Group();
+            endEffector.position.y = LINK2_LEN;
+            link2Pivot.add(endEffector);
+
+            const wristHub = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.2, 24), matDark);
+            wristHub.castShadow = true;
+            endEffector.add(wristHub);
+
+            const fingerGeo = new THREE.BoxGeometry(0.08, 0.55, 0.12);
+
+            fingerLPivot = new THREE.Group();
+            fingerLPivot.position.set(0, 0, 0);
+            const fingerL = new THREE.Mesh(fingerGeo, matJoint);
+            fingerL.position.set(0, 0.275, 0);
+            fingerL.castShadow = true;
+            fingerLPivot.add(fingerL);
+            endEffector.add(fingerLPivot);
+
+            fingerRPivot = new THREE.Group();
+            fingerRPivot.position.set(0, 0, 0);
+            const fingerR = new THREE.Mesh(fingerGeo, matJoint);
+            fingerR.position.set(0, 0.275, 0);
+            fingerR.castShadow = true;
+            fingerRPivot.add(fingerR);
+            endEffector.add(fingerRPivot);
+
+            // Sfera maniglia interattiva per il trascinamento con il mouse
+            dragHandle = new THREE.Mesh(
+                new THREE.SphereGeometry(0.42, 24, 24),
+                new THREE.MeshStandardMaterial({
+                    color: 0xfb7185,
+                    transparent: true,
+                    opacity: 0.35,
+                    roughness: 0.2
+                })
+            );
+            dragHandle.position.set(0, 0.15, 0);
+            endEffector.add(dragHandle);
+        }
+
+        // Cinematica Inversa analitica continua (senza arrotondamenti a scatti)
+        function solveIK(targetPos) {
+            const x = targetPos.x;
+            const z = targetPos.z;
+            const y = targetPos.y - SHOULDER_WORLD_Y;
+
+            // 1. Angolo Base (J1) con continuità rispetto a currentJ1
+            const r = Math.hypot(x, z);
+            if (r > 0.05) {
+                const thetaRad = Math.atan2(-z, x);
+                let thetaDeg = THREE.MathUtils.radToDeg(thetaRad);
+                // Sceglie il giro più vicino per evitare balzi da +180° a -180°
+                let delta = ((thetaDeg - currentJ1 + 540) % 360) - 180;
+                currentJ1 = Math.max(-360, Math.min(360, currentJ1 + delta));
+                baseContinuousAngle = 0;
+            }
+
+            // 2. Cinematica inversa planare (Link 1 e Link 2)
+            let d = Math.hypot(r, y);
+            const maxReach = LINK1_LEN + LINK2_LEN - 0.01;
+            const minReach = Math.abs(LINK1_LEN - LINK2_LEN) + 0.01;
+            d = Math.max(minReach, Math.min(maxReach, d));
+
+            const cosQ2 = (d * d - LINK1_LEN * LINK1_LEN - LINK2_LEN * LINK2_LEN) / (2 * LINK1_LEN * LINK2_LEN);
+            const clampedCosQ2 = Math.max(-1, Math.min(1, cosQ2));
+            const q2Rad = Math.acos(clampedCosQ2);
+
+            const beta = Math.atan2(r, y);
+            const alpha = Math.atan2(LINK2_LEN * Math.sin(q2Rad), LINK1_LEN + LINK2_LEN * Math.cos(q2Rad));
+            let j1Deg = -THREE.MathUtils.radToDeg(beta - alpha);
+            let j2Deg = -THREE.MathUtils.radToDeg(q2Rad);
+
+            currentJ2 = Math.max(-85, Math.min(85, j1Deg));
+            currentJ3 = Math.max(-120, Math.min(120, j2Deg));
+
+            sliderBase.value = currentJ1;
+            sliderLink1.value = currentJ2;
+            sliderLink2.value = currentJ3;
+
+            updateRobotJoints();
+        }
+
+        function updateRobotJoints() {
+            const baseDeg = currentJ1 + baseContinuousAngle;
+            baseGroup.rotation.y = THREE.MathUtils.degToRad(baseDeg);
+            const displayDeg = (((baseDeg % 360) + 360) % 360).toFixed(1);
+            if (document.activeElement !== valBase) {
+                valBase.value = isBaseSpinning ? displayDeg : currentJ1.toFixed(1);
+            }
+
+            link1Pivot.rotation.z = THREE.MathUtils.degToRad(currentJ2);
+            if (document.activeElement !== valLink1) valLink1.value = currentJ2.toFixed(1);
+
+            link2Pivot.rotation.z = THREE.MathUtils.degToRad(currentJ3);
+            if (document.activeElement !== valLink2) valLink2.value = currentJ3.toFixed(1);
+
+            const openAngleRad = THREE.MathUtils.degToRad(5 + (currentGrip / 100) * 40);
+            if (fingerLPivot && fingerRPivot) {
+                fingerLPivot.rotation.z = openAngleRad;
+                fingerRPivot.rotation.z = -openAngleRad;
+            }
+            if (document.activeElement !== valGripper) valGripper.value = Math.round(currentGrip);
+
+            scene.updateMatrixWorld(true);
+            const worldPos = new THREE.Vector3();
+            endEffector.getWorldPosition(worldPos);
+            coordX.textContent = worldPos.x.toFixed(2);
+            coordY.textContent = worldPos.y.toFixed(2);
+            coordZ.textContent = worldPos.z.toFixed(2);
+        }
+
+        function getCurrentPose() {
+            scene.updateMatrixWorld(true);
+            const pos = new THREE.Vector3();
+            endEffector.getWorldPosition(pos);
+            return {
+                j1: currentJ1,
+                j2: currentJ2,
+                j3: currentJ3,
+                grip: currentGrip,
+                x: pos.x,
+                y: pos.y,
+                z: pos.z
+            };
+        }
+
+        function recordWaypoint() {
+            const pose = getCurrentPose();
+            const wp = { id: nextWaypointId++, ...pose };
+            waypoints.push(wp);
+            renderWaypointsUI();
+            renderWaypoints3D();
+        }
+
+        function deleteWaypoint(id) {
+            waypoints = waypoints.filter(w => w.id !== id);
+            if (waypoints.length === 0 && isPlaying) stopPlayback();
+            renderWaypointsUI();
+            renderWaypoints3D();
+        }
+
+        function setPlayMode(mode) {
+            playMode = mode;
+            if (mode === 'LIN') {
+                btnModeLin.className = 'py-1.5 rounded-lg text-[11px] font-semibold transition-colors bg-sky-500/25 text-sky-300 border border-sky-500/40';
+                btnModePtp.className = 'py-1.5 rounded-lg text-[11px] font-semibold transition-colors text-slate-400 hover:text-slate-200 border border-transparent';
+            } else {
+                btnModePtp.className = 'py-1.5 rounded-lg text-[11px] font-semibold transition-colors bg-sky-500/25 text-sky-300 border border-sky-500/40';
+                btnModeLin.className = 'py-1.5 rounded-lg text-[11px] font-semibold transition-colors text-slate-400 hover:text-slate-200 border border-transparent';
+            }
+        }
+
+        function renderWaypointsUI() {
+            waypointsCountEl.textContent = `${waypoints.length} pt`;
+            if (waypoints.length === 0) {
+                waypointsListEl.innerHTML = `
+                    <div class="text-[11px] text-slate-500 text-center py-6 italic">
+                        Nessun punto registrato.<br>Trascina la pinza o premi "Registra Punto".
+                    </div>`;
+                return;
+            }
+
+            waypointsListEl.innerHTML = waypoints.map((wp, idx) => {
+                const isActive = isPlaying && playIndex === idx;
+                return `
+                    <div class="flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl border text-[11px] transition-colors ${isActive ? 'bg-amber-500/20 border-amber-400/70' : 'bg-slate-800/70 border-slate-700/60'}">
+                        <div class="flex items-center gap-2">
+                            <span class="font-mono font-bold px-1.5 py-0.5 rounded bg-slate-900 text-sky-400 border border-slate-700">#${wp.id}</span>
+                            <div class="font-mono text-[10px] text-slate-300 leading-tight">
+                                <div>J: ${wp.j1.toFixed(0)}°, ${wp.j2.toFixed(0)}°, ${wp.j3.toFixed(0)}°</div>
+                                <div class="text-slate-400">G: ${Math.round(wp.grip)}% • Y:${wp.y.toFixed(1)}</div>
+                            </div>
+                        </div>
+                        <button onclick="deleteWaypoint(${wp.id})" class="text-slate-500 hover:text-rose-400 px-1 font-bold" title="Elimina punto">✕</button>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function renderWaypoints3D() {
+            while (trailGroup.children.length > 0) {
+                trailGroup.remove(trailGroup.children[0]);
+            }
+            if (waypoints.length === 0) return;
+
+            const markerGeo = new THREE.SphereGeometry(0.11, 16, 16);
+            const markerMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+            const linePoints = [];
+
+            waypoints.forEach(wp => {
+                const p = new THREE.Vector3(wp.x, wp.y, wp.z);
+                linePoints.push(p);
+                const m = new THREE.Mesh(markerGeo, markerMat);
+                m.position.copy(p);
+                trailGroup.add(m);
+            });
+
+            if (linePoints.length > 1) {
+                // Chiude il ciclo visivamente se si torna al punto 1
+                const closedPoints = [...linePoints, linePoints[0]];
+                const lineGeo = new THREE.BufferGeometry().setFromPoints(closedPoints);
+                const lineMat = new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.7 });
+                trailGroup.add(new THREE.Line(lineGeo, lineMat));
+            }
+        }
+
+        function togglePlayback() {
+            if (isPlaying) {
+                stopPlayback();
+            } else {
+                if (waypoints.length === 0) return;
+                isBaseSpinning = false;
+                btnSpin.textContent = 'Ruota Base';
+                isPlaying = true;
+                playIndex = 0;
+                playProgress = 0;
+                playStartPose = getCurrentPose();
+                btnPlay.textContent = '■ Stop';
+                btnPlay.classList.remove('bg-amber-500/20', 'text-amber-300', 'border-amber-500/40');
+                btnPlay.classList.add('bg-rose-500/20', 'text-rose-300', 'border-rose-500/40');
+                renderWaypointsUI();
+            }
+        }
+
+        function stopPlayback() {
+            isPlaying = false;
+            btnPlay.textContent = '▶ Play';
+            btnPlay.classList.remove('bg-rose-500/20', 'text-rose-300', 'border-rose-500/40');
+            btnPlay.classList.add('bg-amber-500/20', 'text-amber-300', 'border-amber-500/40');
+            renderWaypointsUI();
+        }
+
+        function bindNumberInputToSlider(numberInput, sliderInput, onUpdate) {
+            numberInput.addEventListener('change', () => {
+                const min = parseFloat(sliderInput.min);
+                const max = parseFloat(sliderInput.max);
+                let val = parseFloat(numberInput.value);
+                if (isNaN(val)) {
+                    numberInput.value = sliderInput.value;
+                    return;
+                }
+                val = Math.max(min, Math.min(max, val));
+                sliderInput.value = val;
+                onUpdate(val);
+                updateRobotJoints();
+            });
+            numberInput.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') numberInput.blur();
+            });
+        }
+
+        function updateCameraPosition() {
+            camera.position.x = cameraTarget.x + cameraAngle.radius * Math.sin(cameraAngle.phi) * Math.cos(cameraAngle.theta);
+            camera.position.y = Math.max(0.2, cameraTarget.y + cameraAngle.radius * Math.cos(cameraAngle.phi));
+            camera.position.z = cameraTarget.z + cameraAngle.radius * Math.sin(cameraAngle.phi) * Math.sin(cameraAngle.theta);
+            camera.lookAt(cameraTarget);
+        }
+
+        function updateMouseNDC(event) {
+            const rect = renderer.domElement.getBoundingClientRect();
+            mouseNDC.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+            mouseNDC.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+        }
+
+        function setupEvents() {
+            sliderBase.addEventListener('input', () => {
+                if (isPlaying) stopPlayback();
+                baseContinuousAngle = 0;
+                currentJ1 = parseFloat(sliderBase.value);
+                updateRobotJoints();
+            });
+            sliderLink1.addEventListener('input', () => {
+                if (isPlaying) stopPlayback();
+                currentJ2 = parseFloat(sliderLink1.value);
+                updateRobotJoints();
+            });
+            sliderLink2.addEventListener('input', () => {
+                if (isPlaying) stopPlayback();
+                currentJ3 = parseFloat(sliderLink2.value);
+                updateRobotJoints();
+            });
+            sliderGripper.addEventListener('input', () => {
+                if (isPlaying) stopPlayback();
+                currentGrip = parseFloat(sliderGripper.value);
+                updateRobotJoints();
+            });
+
+            bindNumberInputToSlider(valBase, sliderBase, (v) => { baseContinuousAngle = 0; currentJ1 = v; });
+            bindNumberInputToSlider(valLink1, sliderLink1, (v) => { currentJ2 = v; });
+            bindNumberInputToSlider(valLink2, sliderLink2, (v) => { currentJ3 = v; });
+            bindNumberInputToSlider(valGripper, sliderGripper, (v) => { currentGrip = v; });
+
+            btnModeLin.addEventListener('click', () => setPlayMode('LIN'));
+            btnModePtp.addEventListener('click', () => setPlayMode('PTP'));
+
+            btnSpin.addEventListener('click', () => {
+                if (isPlaying) stopPlayback();
+                isBaseSpinning = !isBaseSpinning;
+                btnSpin.textContent = isBaseSpinning ? 'Ferma Base' : 'Ruota Base';
+                btnSpin.classList.toggle('bg-rose-500/20', isBaseSpinning);
+                btnSpin.classList.toggle('text-rose-300', isBaseSpinning);
+                btnSpin.classList.toggle('border-rose-500/40', isBaseSpinning);
+            });
+
+            btnHome.addEventListener('click', () => {
+                stopPlayback();
+                isBaseSpinning = false;
+                btnSpin.textContent = 'Ruota Base';
+                btnSpin.classList.remove('bg-rose-500/20', 'text-rose-300', 'border-rose-500/40');
+                currentJ1 = 0; currentJ2 = 0; currentJ3 = 0; currentGrip = 50;
+                sliderBase.value = 0;
+                sliderLink1.value = 0;
+                sliderLink2.value = 0;
+                sliderGripper.value = 50;
+                baseContinuousAngle = 0;
+                cameraAngle = { theta: Math.PI / 4, phi: Math.PI / 3, radius: 11.5 };
+                cameraTarget.set(0, 2.5, 0);
+                updateCameraPosition();
+                updateRobotJoints();
+            });
+
+            btnRecord.addEventListener('click', recordWaypoint);
+            btnPlay.addEventListener('click', togglePlayback);
+            btnClear.addEventListener('click', () => {
+                stopPlayback();
+                waypoints = [];
+                nextWaypointId = 1;
+                renderWaypointsUI();
+                renderWaypoints3D();
+            });
+
+            const canvas = renderer.domElement;
+            canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+            canvas.addEventListener('mousedown', (e) => {
+                if (e.button === 0 && !e.shiftKey) {
+                    updateMouseNDC(e);
+                    raycaster.setFromCamera(mouseNDC, camera);
+                    const hits = raycaster.intersectObject(dragHandle);
+                    if (hits.length > 0) {
+                        if (isPlaying) stopPlayback();
+                        isDraggingEE = true;
+                        const normal = new THREE.Vector3();
+                        camera.getWorldDirection(normal);
+                        const handlePos = new THREE.Vector3();
+                        endEffector.getWorldPosition(handlePos);
+                        dragPlane.setFromNormalAndCoplanarPoint(normal, handlePos);
+                        dragHandle.material.opacity = 0.7;
+                        return;
+                    }
+                }
+
+                if (e.button === 2 || e.button === 1 || e.shiftKey) {
+                    isPanning = true;
+                } else {
+                    isDraggingCamera = true;
+                }
+                previousMousePosition = { x: e.clientX, y: e.clientY };
+            });
+
+            window.addEventListener('mousemove', (e) => {
+                if (isDraggingEE) {
+                    updateMouseNDC(e);
+                    raycaster.setFromCamera(mouseNDC, camera);
+                    const intersectPoint = new THREE.Vector3();
+                    if (raycaster.ray.intersectPlane(dragPlane, intersectPoint)) {
+                        solveIK(intersectPoint);
+                    }
+                    return;
+                }
+
+                if (!isDraggingCamera && !isPanning) return;
+                const deltaX = e.clientX - previousMousePosition.x;
+                const deltaY = e.clientY - previousMousePosition.y;
+
+                if (isPanning) {
+                    const panSpeed = cameraAngle.radius * 0.0018;
+                    const forward = new THREE.Vector3();
+                    camera.getWorldDirection(forward);
+                    const right = new THREE.Vector3().crossVectors(forward, camera.up).normalize();
+                    const up = new THREE.Vector3().crossVectors(right, forward).normalize();
+                    cameraTarget.addScaledVector(right, -deltaX * panSpeed);
+                    cameraTarget.addScaledVector(up, deltaY * panSpeed);
+                    updateCameraPosition();
+                } else if (isDraggingCamera) {
+                    cameraAngle.theta -= deltaX * 0.008;
+                    cameraAngle.phi = Math.max(0.15, Math.min(Math.PI / 2 - 0.05, cameraAngle.phi - deltaY * 0.008));
+                    updateCameraPosition();
+                }
+                previousMousePosition = { x: e.clientX, y: e.clientY };
+            });
+
+            window.addEventListener('mouseup', () => {
+                if (isDraggingEE) {
+                    isDraggingEE = false;
+                    dragHandle.material.opacity = 0.35;
+                    if (chkAutoRecord.checked) {
+                        recordWaypoint();
+                    }
+                }
+                isDraggingCamera = false;
+                isPanning = false;
+            });
+
+            canvas.addEventListener('wheel', (e) => {
+                e.preventDefault();
+                cameraAngle.radius += e.deltaY * 0.01;
+                cameraAngle.radius = Math.max(3, Math.min(25, cameraAngle.radius));
+                updateCameraPosition();
+            }, { passive: false });
+
+            window.addEventListener('resize', () => {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            });
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            if (isBaseSpinning) {
+                baseContinuousAngle += 0.8;
+                updateRobotJoints();
+            }
+
+            // Riproduzione fluida senza balzi
+            if (isPlaying && waypoints.length > 0) {
+                playProgress += 0.015;
+                const target = waypoints[playIndex];
+                const t = Math.min(1, playProgress);
+                const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+
+                currentGrip = playStartPose.grip + (target.grip - playStartPose.grip) * ease;
+                sliderGripper.value = currentGrip;
+
+                if (playMode === 'LIN') {
+                    // Interpolazione lineare nello spazio cartesiano (X, Y, Z)
+                    const interpPos = new THREE.Vector3(
+                        playStartPose.x + (target.x - playStartPose.x) * ease,
+                        playStartPose.y + (target.y - playStartPose.y) * ease,
+                        playStartPose.z + (target.z - playStartPose.z) * ease
+                    );
+                    solveIK(interpPos);
+                } else {
+                    // Interpolazione nello spazio dei giunti (PTP)
+                    currentJ1 = playStartPose.j1 + (target.j1 - playStartPose.j1) * ease;
+                    currentJ2 = playStartPose.j2 + (target.j2 - playStartPose.j2) * ease;
+                    currentJ3 = playStartPose.j3 + (target.j3 - playStartPose.j3) * ease;
+                    sliderBase.value = currentJ1;
+                    sliderLink1.value = currentJ2;
+                    sliderLink2.value = currentJ3;
+                    updateRobotJoints();
+                }
+
+                if (t >= 1) {
+                    playStartPose = getCurrentPose();
+                    playProgress = 0;
+                    playIndex = (playIndex + 1) % waypoints.length;
+                    renderWaypointsUI();
+                }
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        window.onload = function () {
+            initScene();
+            animate();
+        };
+    </script>
+</body>
+</html>
